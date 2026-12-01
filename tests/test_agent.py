@@ -713,3 +713,58 @@ def test_a_refused_login_is_an_error():
     api.http = FakeHttp(401)
     with pytest.raises(PrimaryError):
         api.__enter__()
+
+
+# --- Hardening ---
+
+def test_lists_on_a_silent_host_are_held_not_removed(tmp_path):
+    items = [adlist("a"), adlist("b")]
+    rig = Rig(tmp_path, items, {i["address"]: DEAD for i in items}, dead_after_days=1)
+    rig.day(1)
+    assert rig.api.removed == []
+    assert rig.titles() == ["❌ 2 adlists held back: no list on their host answered"]
+
+
+def test_a_dead_list_beside_a_live_one_on_its_host_is_removed(tmp_path):
+    items = [adlist("a"), adlist("b")]
+    rig = Rig(tmp_path, items, {items[0]["address"]: DEAD}, dead_after_days=1)
+    rig.day(1)
+    assert rig.api.removed == [items[0]["address"]]
+
+
+def test_a_vanished_domain_is_removed_even_when_its_host_is_silent(tmp_path):
+    items = [adlist("a"), adlist("b"), adlist("c")]
+    gone = lists.Result(lists.DEAD, lists.NXDOMAIN)
+    rig = Rig(tmp_path, items, {items[0]["address"]: gone, items[1]["address"]: DEAD, items[2]["address"]: UNKNOWN},
+              dead_after_days=1)
+    rig.day(1)
+    assert rig.api.removed == [items[0]["address"]]
+
+
+def test_a_download_that_takes_too_long_is_unknown(web, monkeypatch):
+    monkeypatch.setattr(lists, "FETCH_DEADLINE", -1)
+    result = lists.check("https://lists.example/a.txt", attempts=1)
+    assert result.verdict == lists.UNKNOWN and "too slow" in result.reason
+
+
+@pytest.mark.parametrize("exc", [requests.exceptions.ChunkedEncodingError, requests.exceptions.ContentDecodingError,
+                                 requests.exceptions.TooManyRedirects])
+def test_a_broken_transfer_is_unknown(web, exc):
+    web.list = exc
+    assert lists.check("https://lists.example/a.txt").verdict == lists.UNKNOWN
+
+
+def test_an_update_that_left_it_behind_isnt_run_again(tmp_path):
+    rig = Rig(tmp_path, versions=BEHIND)
+    rig.day(1)
+    rig.secondary.status = "0"
+    rig.agent.tick(ts("2026-11-01T10:02:00"))
+    assert rig.secondary.started == 1
+    rig.day(2)
+    assert rig.secondary.started == 1
+    assert "❌ The secondary Pi-hole is still behind after `pihole -up`" in rig.titles()
+
+
+def test_the_installer_locks_down_authorized_keys():
+    text = open("deploy/install-secondary.sh", encoding="utf-8").read()
+    assert text.index("mv /root/.ssh/authorized_keys.new") < text.rindex("chmod 600 /root/.ssh/authorized_keys")

@@ -22,5 +22,5 @@ printf '%s\n' "$line" | ssh "$PVE" "pct exec $CTID -- bash -c '
   read -r line; key=\$(printf %s \"\$line\" | cut -d\" \" -f3)
   grep -vF \"\$key\" /root/.ssh/authorized_keys > /root/.ssh/authorized_keys.new || true
   printf \"%s\n\" \"\$line\" >> /root/.ssh/authorized_keys.new
-  mv /root/.ssh/authorized_keys.new /root/.ssh/authorized_keys'"
+  mv /root/.ssh/authorized_keys.new /root/.ssh/authorized_keys; chmod 600 /root/.ssh/authorized_keys'"
 echo "Installed on CT $CTID. Try it: docker exec pihole-agent python -m pihole_agent check"

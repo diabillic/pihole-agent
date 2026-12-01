@@ -11,7 +11,9 @@ import os
 import re
 import sys
 import time
+from collections import Counter
 from datetime import datetime
+from urllib.parse import urlsplit
 
 from . import health, lists
 from .config import Config
@@ -143,7 +145,8 @@ class Agent:
         with self.primary() as api:
             items = api.lists()
         self.clear("primary")
-        due = self.strike([(item, self.judge(item, now)) for item in items], today)
+        results = [(item, self.judge(item, now)) for item in items]
+        due = self.hold_host_outages(self.strike(results, today), results, items)
         if len(due) > len(items) / 2:
             # Most of these lists can share one host, so this looks more like an outage than dead lists.
             self.problem("too-many", f"{len(due)} of {len(items)} adlists look dead or abandoned, so none were removed",
@@ -153,6 +156,22 @@ class Agent:
         self.clear("too-many")
         if due:
             self.remove_dead(due)
+
+    def hold_host_outages(self, due: list[tuple[dict, dict]], results: list[tuple[dict, lists.Result]],
+                          items: list[dict]) -> list[tuple[dict, dict]]:
+        """Lists sharing a host where none answered today look like that host being down, not dead lists:
+        hold them unless public DNS says the domain is gone."""
+        host = lambda item: urlsplit(item["address"]).hostname or ""
+        alive = {host(i) for i, r in results if r.verdict == lists.ALIVE or r.reason.startswith("abandoned")}
+        size = Counter(host(i) for i in items)
+        held = [(i, e) for i, e in due if size[host(i)] >= 2 and host(i) not in alive and e["reason"] != lists.NXDOMAIN]
+        if not held:
+            self.clear("host-down")
+            return due
+        self.problem("host-down", f"{len(held)} adlist{'s' if len(held) > 1 else ''} held back: no list on their host answered",
+                     [describe(i) + f": {e['reason']}" for i, e in held]
+                     + ["The host may be down. They'll be removed once it's clear, or remove them by hand."])
+        return [d for d in due if d not in held]
 
     def remove_dead(self, due: list[tuple[dict, dict]]) -> None:
         removed, failed = [], []
@@ -191,6 +210,12 @@ class Agent:
         self.clear("secondary")
         if not behind:
             self.clear("update")
+            self.run_state.pop("last_update", None)
+            return
+        if self.run_state.get("last_update") == behind:
+            # Updated before and still behind: running it again won't change that.
+            self.problem("update", "The secondary Pi-hole is still behind after `pihole -up`",
+                         [f"{name}: {v[0]}, latest {v[1]}" for name, v in behind.items()])
             return
         log.info("Updating the secondary: %s", behind)
         self.secondary.start_update()
@@ -218,6 +243,7 @@ class Agent:
                          [f"Exit code {status}, while updating:", *changes, code_block(output)])
             self.state.save()
             return
+        self.run_state["last_update"] = update["behind"]
         self.finish_update(changes, output)
 
     def finish_update(self, changes: list[str], output: str) -> None:

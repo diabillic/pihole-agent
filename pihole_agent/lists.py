@@ -29,6 +29,8 @@ HEADERS = {"User-Agent": "Pi-hole/6 (pihole-agent list check)"}
 DOH = "https://1.1.1.1/dns-query"
 GITHUB_COMMITS = "https://api.github.com/repos/{repo}/commits"
 BLOCKED_ANSWERS = {"0.0.0.0", "::"}
+FETCH_DEADLINE = 300  # seconds for one whole download
+NXDOMAIN = "its domain no longer exists"
 EARLIEST_DATE = 946684800  # 2000: some servers send the epoch when they don't know
 
 _HOST = r"(?:[a-z0-9_*-]+\.)+[a-z0-9_*-]+"
@@ -120,7 +122,7 @@ def _unreachable(host: str, reason: str) -> Result:
     if public is None:
         return Result(UNKNOWN, f"{reason}; public DNS couldn't be asked, so this may be our own connection")
     if public == "nxdomain":
-        return Result(DEAD, "its domain no longer exists")
+        return Result(DEAD, NXDOMAIN)
     if public == "noaddress":
         return Result(DEAD, "its domain has no address")
     if locally_blocked(host):
@@ -137,7 +139,10 @@ def _fetch(url: str) -> Result:
             if r.status_code >= 400:
                 return Result(DEAD, f"HTTP {r.status_code}")
             digest, sample, size = hashlib.sha256(), b"", 0
+            deadline = time.monotonic() + FETCH_DEADLINE
             for chunk in r.iter_content(65536):
+                if time.monotonic() > deadline:
+                    return Result(UNKNOWN, "too slow to download")
                 digest.update(chunk)
                 size += len(chunk)
                 if len(sample) < SAMPLE:
@@ -151,6 +156,9 @@ def _fetch(url: str) -> Result:
         return _unreachable(host, "timed out")
     except requests.exceptions.ConnectionError:
         return _unreachable(host, "couldn't connect")
+    except (requests.exceptions.ChunkedEncodingError, requests.exceptions.ContentDecodingError,
+            requests.exceptions.TooManyRedirects) as exc:
+        return Result(UNKNOWN, f"{type(exc).__name__}: the download broke off or looped")
     except requests.RequestException as exc:
         return Result(DEAD, type(exc).__name__)
     if not has_entries(sample.decode("utf-8", "replace")):
