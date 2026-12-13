@@ -41,6 +41,7 @@ jobs:
     env:
       AGENT_HOST: ${{ vars.AGENT_HOST }}
       AGENT_NAME: pihole-agent
+      DEPLOY_TARGET: ${{ vars.DEPLOY_TARGET || 'lxc' }}
     steps:
       - uses: actions/checkout@v5
 
@@ -71,7 +72,11 @@ jobs:
       - name: Ship, build and run
         run: |
           rsync -a --delete --exclude '__pycache__' stage/ "deploy@$AGENT_HOST:staging/$AGENT_NAME/"
-          ssh "deploy@$AGENT_HOST" sudo /usr/local/sbin/agent-deploy "$AGENT_NAME"
+          if [ "${DEPLOY_TARGET:-lxc}" = "docker" ]; then
+            ssh "deploy@$AGENT_HOST" sudo /usr/local/sbin/agent-deploy "$AGENT_NAME"
+          else
+            ssh "deploy@$AGENT_HOST" sudo /usr/local/sbin/agent-lxc-deploy "$AGENT_NAME"
+          fi
 
       - name: Clean up rendered secrets
         if: always()

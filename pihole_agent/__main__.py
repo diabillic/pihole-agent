@@ -16,7 +16,7 @@ from datetime import datetime
 from urllib.parse import urlsplit
 
 from . import health, lists
-from .config import Config
+from .config import Config, _int
 from .notice import ICONS, Message, Outbox, Section
 from .primary import Primary, PrimaryError
 from .secondary import Secondary, SecondaryError, ensure_ssh, outdated
@@ -351,6 +351,9 @@ def main() -> None:
         show(cfg, secondary)
         return
     health.reset()
+    port = _int("HEALTH_PORT", 8765)
+    if port > 0:
+        health.serve(port=port, name="pihole-agent")
     outbox = Outbox(cfg.notify_urls, avatar=AVATAR)
     log.info("Starting: daily run at %02d:00, lists removed after %d days of failing, abandoned after %d days",
              cfg.check_hour, cfg.dead_after_days, cfg.abandoned_after_days)

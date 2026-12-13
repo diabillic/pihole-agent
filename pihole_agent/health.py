@@ -14,8 +14,11 @@ import logging
 import os
 import sys
 import tempfile
+import threading
 import time
 import urllib.request
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import urlsplit
 
 log = logging.getLogger(__name__)
 PACKAGE = (__package__ or "agent").split(".")[0]
@@ -85,6 +88,43 @@ def check(timeout: float = 5) -> tuple[list[str], list[str]]:
     if not entries:
         problems.append("nothing has checked in yet")
     return problems, fine
+
+
+def status_payload(name: str = PACKAGE) -> tuple[int, dict]:
+    """Return `(http_status, payload)` reflecting the latest health check."""
+    problems, fine = check()
+    return (503 if problems else 200, {"ok": not problems, "agent": name, "problems": problems, "checks": fine})
+
+
+class _HealthServer(ThreadingHTTPServer):
+    allow_reuse_address = True
+    daemon_threads = True
+
+
+def serve(host: str = "0.0.0.0", port: int = 8765, name: str = PACKAGE) -> ThreadingHTTPServer:
+    """Start a daemon HTTP thread serving `GET /health` on `host:port`."""
+    class _Handler(BaseHTTPRequestHandler):
+        def do_GET(self) -> None:
+            if urlsplit(self.path).path != "/health":
+                self.send_response(404)
+                self.send_header("Content-Length", "0")
+                self.end_headers()
+                return
+            status, payload = status_payload(name)
+            body = json.dumps(payload).encode("utf-8")
+            self.send_response(status)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def log_message(self, format: str, *args) -> None:
+            log.debug("health HTTP: " + format, *args)
+
+    server = _HealthServer((host, port), _Handler)
+    threading.Thread(target=server.serve_forever, name=f"{name}-health", daemon=True).start()
+    log.info("Health endpoint listening on %s:%d", host, server.server_address[1])
+    return server
 
 
 def main() -> None:
