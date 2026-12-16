@@ -3,8 +3,8 @@ import json
 import threading
 import time
 
-from pihole_agent import __main__ as agent_main
-from pihole_agent import health
+from pihole import __main__ as agent_main
+from pihole import health
 
 
 class _FakeSocket:
@@ -33,10 +33,10 @@ def _dispatch(server, path: str) -> tuple[int, dict | None]:
 
 def test_status_payload_before_any_beat(tmp_path, monkeypatch):
     monkeypatch.setenv("HEALTH_DIR", str(tmp_path))
-    status, payload = health.status_payload("pihole-agent")
+    status, payload = health.status_payload("pihole")
     assert status == 503
     assert payload["ok"] is False
-    assert payload["agent"] == "pihole-agent"
+    assert payload["agent"] == "pihole"
     assert payload["problems"] == ["nothing has checked in yet"]
     assert payload["checks"] == []
 
@@ -44,10 +44,10 @@ def test_status_payload_before_any_beat(tmp_path, monkeypatch):
 def test_status_payload_after_fresh_beat(tmp_path, monkeypatch):
     monkeypatch.setenv("HEALTH_DIR", str(tmp_path))
     health.beat("daily", within=60)
-    status, payload = health.status_payload("pihole-agent")
+    status, payload = health.status_payload("pihole")
     assert status == 200
     assert payload["ok"] is True
-    assert payload["agent"] == "pihole-agent"
+    assert payload["agent"] == "pihole"
     assert payload["problems"] == []
     assert len(payload["checks"]) == 1
     assert payload["checks"][0].startswith("daily ran ")
@@ -57,10 +57,10 @@ def test_status_payload_when_overdue(tmp_path, monkeypatch):
     monkeypatch.setenv("HEALTH_DIR", str(tmp_path))
     health.beat("daily", within=-5)
     time.sleep(0.01)
-    status, payload = health.status_payload("pihole-agent")
+    status, payload = health.status_payload("pihole")
     assert status == 503
     assert payload["ok"] is False
-    assert payload["agent"] == "pihole-agent"
+    assert payload["agent"] == "pihole"
     assert len(payload["problems"]) == 1
     assert payload["problems"][0].startswith("daily: overdue by ")
     assert payload["checks"] == []
@@ -68,22 +68,22 @@ def test_status_payload_when_overdue(tmp_path, monkeypatch):
 
 def test_serve_health_endpoint_and_404(tmp_path, monkeypatch):
     monkeypatch.setenv("HEALTH_DIR", str(tmp_path))
-    server = health.serve(host="127.0.0.1", port=0, name="pihole-agent")
+    server = health.serve(host="127.0.0.1", port=0, name="pihole")
     try:
         assert server.allow_reuse_address is True
         assert server.daemon_threads is True
-        assert any(t.name == "pihole-agent-health" and t.daemon for t in threading.enumerate())
+        assert any(t.name == "pihole-health" and t.daemon for t in threading.enumerate())
 
         status, body = _dispatch(server, "/health")
         assert status == 503
         assert body["ok"] is False
-        assert body["agent"] == "pihole-agent"
+        assert body["agent"] == "pihole"
 
         health.beat("daily", within=60)
         status, body = _dispatch(server, "/health")
         assert status == 200
         assert body["ok"] is True
-        assert body["agent"] == "pihole-agent"
+        assert body["agent"] == "pihole"
 
         status, body = _dispatch(server, "/other")
         assert status == 404
@@ -109,9 +109,9 @@ def test_main_starts_health_server_only_for_daemon_and_positive_port(tmp_path, m
 
     # Default port 8765 in daemon mode
     monkeypatch.delenv("HEALTH_PORT", raising=False)
-    monkeypatch.setattr("sys.argv", ["pihole_agent"])
+    monkeypatch.setattr("sys.argv", ["pihole"])
     agent_main.main()
-    assert calls == [{"port": 8765, "name": "pihole-agent"}]
+    assert calls == [{"port": 8765, "name": "pihole"}]
 
     # Disabled when HEALTH_PORT=0
     calls.clear()
@@ -122,7 +122,7 @@ def test_main_starts_health_server_only_for_daemon_and_positive_port(tmp_path, m
     # Not started in one-shot check mode
     calls.clear()
     monkeypatch.setenv("HEALTH_PORT", "8765")
-    monkeypatch.setattr("sys.argv", ["pihole_agent", "check"])
+    monkeypatch.setattr("sys.argv", ["pihole", "check"])
     monkeypatch.setattr(agent_main, "show", lambda *a, **kw: None)
     agent_main.main()
     assert calls == []

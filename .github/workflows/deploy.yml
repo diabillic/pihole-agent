@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
 
 concurrency:
-  group: deploy-pihole-agent
+  group: deploy-pihole
   cancel-in-progress: false
 
 jobs:
@@ -30,7 +30,7 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - name: Build the image
-        run: docker build --pull --build-arg PATCHED_AT="$(date -u +%s)" --build-arg REVISION="$GITHUB_SHA" -t pihole-agent:ci .
+        run: docker build --pull --build-arg PATCHED_AT="$(date -u +%s)" --build-arg REVISION="$GITHUB_SHA" -t pihole:ci .
 
   # Deploys only from main, never for pull requests, and only once AGENT_HOST is configured
   # (see README: Secrets and variables), so a fresh clone doesn't queue jobs for a missing runner.
@@ -40,7 +40,7 @@ jobs:
     runs-on: [self-hosted, proxmox]
     env:
       AGENT_HOST: ${{ vars.AGENT_HOST }}
-      AGENT_NAME: pihole-agent
+      AGENT_NAME: pihole
       DEPLOY_TARGET: ${{ vars.DEPLOY_TARGET || 'lxc' }}
     steps:
       - uses: actions/checkout@v5
@@ -62,7 +62,7 @@ jobs:
             [ -n "${!v}" ] || { echo "::error::$v is required"; exit 1; }
           done
           mkdir -p stage/context
-          cp -r pihole_agent requirements.txt Dockerfile .dockerignore stage/context/
+          cp -r pihole requirements.txt Dockerfile .dockerignore stage/context/
           (umask 077; : > stage/agent.env)
           for v in ALERT_RELAY_URL ALERT_TOKEN PRIMARY_URL SECONDARY_HOST SECONDARY_HOST_KEY CHECK_HOUR DEAD_AFTER_DAYS ABANDONED_AFTER_DAYS PIHOLE_PASSWORD NOTIFY_URLS; do
             if [ -n "${!v}" ]; then printf '%s=%s\n' "$v" "${!v}" >> stage/agent.env; fi

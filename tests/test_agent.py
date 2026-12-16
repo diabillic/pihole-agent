@@ -3,12 +3,12 @@ from datetime import datetime
 import pytest
 import requests
 
-from pihole_agent import lists
-from pihole_agent.__main__ import Agent
-from pihole_agent.config import Config
-from pihole_agent.primary import Primary, PrimaryError
-from pihole_agent.secondary import SecondaryError, outdated, parse_versions
-from pihole_agent.state import State
+from pihole import lists
+from pihole.__main__ import Agent
+from pihole.config import Config
+from pihole.primary import Primary, PrimaryError
+from pihole.secondary import SecondaryError, outdated, parse_versions
+from pihole.state import State
 
 ALIVE = lists.Result(lists.ALIVE)
 DEAD = lists.Result(lists.DEAD, "HTTP 404")
@@ -594,7 +594,7 @@ def test_a_failed_update_is_reported_with_its_output_and_retried_next_day(tmp_pa
 
 
 def test_success_without_dns_is_a_problem(tmp_path, monkeypatch):
-    monkeypatch.setattr("pihole_agent.__main__.time.sleep", lambda _: None)
+    monkeypatch.setattr("pihole.__main__.time.sleep", lambda _: None)
     rig = Rig(tmp_path, versions=BEHIND)
     rig.day(1)
     rig.secondary.status, rig.secondary.current, rig.secondary.dns = "0", CURRENT, False

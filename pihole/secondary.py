@@ -18,7 +18,7 @@ def ensure_ssh(key_path: str, known_hosts_path: str, host: str, host_key: str) -
     """The agent's key is made here, once, and never leaves its volume."""
     os.makedirs(os.path.dirname(key_path) or ".", exist_ok=True)
     if not os.path.exists(key_path):
-        subprocess.run(["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-C", "pihole-agent", "-f", key_path],
+        subprocess.run(["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-C", "pihole", "-f", key_path],
                        check=True, timeout=30)
     with open(known_hosts_path, "w", encoding="utf-8") as fh:
         fh.write(f"{host} {host_key}\n")

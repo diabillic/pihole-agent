@@ -1,5 +1,5 @@
 *
 !requirements.txt
-!pihole_agent/
+!pihole/
 **/__pycache__
 **/*.pyc

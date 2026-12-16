@@ -1,4 +1,4 @@
-"""Entry point: python -m pihole_agent [check]
+"""Entry point: python -m pihole [check]
 
 Once a day: removes dead adlists from the primary Pi-hole, and runs `pihole -up` on the secondary if
 it's behind. `check` shows what a run would find without changing anything.
@@ -22,7 +22,7 @@ from .primary import Primary, PrimaryError
 from .secondary import Secondary, SecondaryError, ensure_ssh, outdated
 from .state import State
 
-log = logging.getLogger("pihole_agent")
+log = logging.getLogger("pihole")
 
 TICK = 60
 LOOP_WITHIN = 3600  # a run with slow lists and a gravity rebuild can take a while
@@ -353,7 +353,7 @@ def main() -> None:
     health.reset()
     port = _int("HEALTH_PORT", 8765)
     if port > 0:
-        health.serve(port=port, name="pihole-agent")
+        health.serve(port=port, name="pihole")
     outbox = Outbox(cfg.notify_urls, avatar=AVATAR)
     log.info("Starting: daily run at %02d:00, lists removed after %d days of failing, abandoned after %d days",
              cfg.check_hour, cfg.dead_after_days, cfg.abandoned_after_days)

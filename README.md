@@ -1,4 +1,4 @@
-# pihole-agent
+# pihole
 
 For a pair of Pi-holes kept in step by [nebula-sync](https://github.com/lovelaze/nebula-sync). Once a day it
 removes dead and abandoned adlists from the primary, and runs `pihole -up` on the secondary if it's behind. It
@@ -65,8 +65,8 @@ The primary isn't updated. This suits a primary running as a container, where `p
 ## Doing a run by hand
 
 ```bash
-docker exec pihole-agent python -m pihole_agent check                # changes nothing, prints what it finds
-docker exec pihole-agent touch /var/lib/pihole-agent/run-now         # a real run, within a minute
+docker exec pihole python -m pihole check                # changes nothing, prints what it finds
+docker exec pihole touch /var/lib/pihole/run-now         # a real run, within a minute
 ```
 
 `check` doesn't compare hashes between runs, so it shows each list's verdict and last published date only.
@@ -77,7 +77,7 @@ Every push to `main` runs the tests, then deploys to the Docker host with `agent
 script that builds the image and replaces the container. To run it elsewhere, build the `Dockerfile` and pass the
 settings in `.env.example`. A brand new deployment waits for the next `CHECK_HOUR` before doing anything.
 
-State and the agent's SSH key are in the `pihole-agent-data` volume. The key is made there on first start, so a
+State and the agent's SSH key are in the `pihole-data` volume. The key is made there on first start, so a
 new volume needs this run again, from a machine with root SSH to the Proxmox node. It assumes the secondary is an
 LXC container and the Docker host a VM on that node. Safe to repeat:
 

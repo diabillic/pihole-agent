@@ -31,7 +31,7 @@ class Config:
     check_hour: int = 9  # when the daily run starts, in the container's time zone
     dead_after_days: int = 3  # days in a row a list must fail before it's removed
     abandoned_after_days: int = 180  # no sign of a change for this long counts as failing; 0 turns it off
-    state_dir: str = "/var/lib/pihole-agent"
+    state_dir: str = "/var/lib/pihole"
 
     @property
     def state_path(self) -> str:
@@ -64,5 +64,5 @@ class Config:
             check_hour=hour,
             dead_after_days=max(1, _int("DEAD_AFTER_DAYS", 3)),
             abandoned_after_days=max(0, _int("ABANDONED_AFTER_DAYS", 180)),
-            state_dir=os.environ.get("STATE_DIR", "").strip() or "/var/lib/pihole-agent",
+            state_dir=os.environ.get("STATE_DIR", "").strip() or "/var/lib/pihole",
         )
